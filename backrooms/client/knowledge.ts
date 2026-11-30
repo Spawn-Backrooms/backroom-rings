@@ -389,3 +389,25 @@ export function decodeKnowledgeCorrectionNotice(input: unknown): KnowledgeCorrec
       BigInt(next.revision) <= BigInt(result.affected.revision)) throw new Error('correction_nonforward_replacement');
   return result;
 }
+
+/** Bind the recipient's receipt or correction to the complete immutable release. */
+async function verifyReleaseReference(binding: KnowledgeBinding, release: KnowledgeReleaseSelection, opening: KnowledgeOpening): Promise<void> {
+  const value = await verifyKnowledgeBinding(binding, { purpose: 'artifact', id: release.releaseId }, opening);
+  if (encodeKnowledgeReleaseSelection(value) !== encodeKnowledgeReleaseSelection(release)) throw new Error('release_reference_mismatch');
+}
+export async function verifyKnowledgeReceivingReview(
+  input: unknown, releaseInput: unknown, opening: KnowledgeOpening,
+): Promise<KnowledgeReceivingReview> {
+  const result = decodeKnowledgeReceivingReview(input), release = decodeKnowledgeReleaseSelection(releaseInput);
+  if (result.recipient.ownerId !== release.recipient.ownerId || result.recipient.projectId !== release.recipient.projectId) throw new Error('receiving_recipient_mismatch');
+  await verifyReleaseReference(result.release, release, opening);
+  return result;
+}
+export async function verifyKnowledgeCorrectionNotice(
+  input: unknown, releaseInput: unknown, opening: KnowledgeOpening,
+): Promise<KnowledgeCorrectionNotice> {
+  const result = decodeKnowledgeCorrectionNotice(input), release = decodeKnowledgeReleaseSelection(releaseInput);
+  if (!release.selection.some(item => item.kind === 'knowledge' && canonicalJson(item.revision) === canonicalJson(result.affected))) throw new Error('correction_not_selected');
+  await verifyReleaseReference(result.release, release, opening);
+  return result;
+}
