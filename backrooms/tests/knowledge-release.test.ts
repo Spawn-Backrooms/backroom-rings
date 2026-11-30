@@ -40,7 +40,7 @@ async function fixture() {
         revision: { roomId: envelope.record.roomId, recordId: envelope.record.recordId, revision: envelope.record.revision, binding: revision.binding },
         content: envelope.record.content.binding, sourcePolicy: envelope.rights.policy },
       { ...rights, kind: 'workflow', selectionId: 'b-workflow', dependencies: [], libraryId: 'existing-library-entry', revision: '3',
-        definition: await bound('artifact', 'workflow-v3', { steps: ['select', 'review'] }) },
+        definition: await bound('artifact', 'workflow-v3', await describeReleaseBytes('application/json', new TextEncoder().encode(JSON.stringify({ steps: ['select', 'review'] })))) },
     ],
   };
   return { envelope, release, opening: revision.opening };
