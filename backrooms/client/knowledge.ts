@@ -1,6 +1,6 @@
 import * as v from 'valibot';
 import { canonicalJson, digest, randomHex, utf8 } from './codec.js';
-import { describeReleaseBytes, decodeReleaseBytesDescriptor, snapshotReleaseBytes, verifyReleaseBytes, type VerifiedKnowledgeReleaseBytes } from './release-bytes.js';
+import { describeReleaseBytes, decodeReleaseBytesDescriptor, snapshotReleaseBytes, verifyReleaseBytes, type KnowledgeReleaseBytesDescriptor, type VerifiedKnowledgeReleaseBytes } from './release-bytes.js';
 export { KNOWLEDGE_RELEASE_BYTES_VERSION, MAX_KNOWLEDGE_RELEASE_OBJECT_BYTES, describeReleaseBytes, decodeReleaseBytesDescriptor, verifyReleaseBytes } from './release-bytes.js';
 export type { KnowledgeReleaseBytesDescriptor, KnowledgeReleaseMediaType, VerifiedKnowledgeReleaseBytes } from './release-bytes.js';
 
@@ -445,7 +445,7 @@ export async function verifyReleasedObjectBytes(
   if (!item) throw new Error('release_not_selected');
   const bytes = snapshotReleaseBytes(inputBytes);
   const selected = v.parse(releaseObjectOpeningsSchema, JSON.parse(canonical(openings, 2 * MAX_KNOWLEDGE_OPENING_BYTES + 256)));
-  let descriptor;
+  let descriptor: KnowledgeReleaseBytesDescriptor;
   if (item.kind === 'knowledge') {
     if (selected.kind !== 'knowledge') throw new Error('release_object_opening_kind');
     const envelope = await verifyReleasedKnowledge(release, selectionId, selected.revision, now);
