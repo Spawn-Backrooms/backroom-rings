@@ -241,8 +241,8 @@ const selectionSchema = v.variant('kind', [
   strictFields({ ...selectionFields, kind: v.literal('agent_definition'), definitionId: identifier, revision: u64, definition: bindingFor('artifact') }),
 ]);
 export const KNOWLEDGE_RELEASE_EXCLUSIONS = [
-  'balances', 'credentials', 'leases', 'live_jobs', 'payer_authority', 'pending_effects',
-  'positions', 'resident_identities', 'sessions',
+  'balances', 'credentials', 'leases', 'liabilities', 'live_jobs', 'payer_authority', 'pending_effects',
+  'positions', 'reservations', 'resident_identities', 'sessions',
 ] as const;
 export const knowledgeReleaseSelectionSchema = strictFields({
   schemaVersion: v.literal(KNOWLEDGE_RELEASE_VERSION),
