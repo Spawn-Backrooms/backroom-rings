@@ -1,5 +1,9 @@
 import * as v from 'valibot';
 import { canonicalJson, digest, randomHex, utf8 } from './codec.js';
+import { describeReleaseBytes, decodeReleaseBytesDescriptor, snapshotReleaseBytes, verifyReleaseBytes, type VerifiedKnowledgeReleaseBytes } from './release-bytes.js';
+export { KNOWLEDGE_RELEASE_BYTES_VERSION, MAX_KNOWLEDGE_RELEASE_OBJECT_BYTES, describeReleaseBytes, decodeReleaseBytesDescriptor, verifyReleaseBytes } from './release-bytes.js';
+export type { KnowledgeReleaseBytesDescriptor, KnowledgeReleaseMediaType, VerifiedKnowledgeReleaseBytes } from './release-bytes.js';
+
 
 export const KNOWLEDGE_SCHEMA_VERSION = 'backrooms.knowledge.v1' as const;
 export const KNOWLEDGE_BINDING_SCHEME = 'sha256-blinded-v1' as const;
@@ -410,4 +414,58 @@ export async function verifyKnowledgeCorrectionNotice(
   if (!release.selection.some(item => item.kind === 'knowledge' && canonicalJson(item.revision) === canonicalJson(result.affected))) throw new Error('correction_not_selected');
   await verifyReleaseReference(result.release, release, opening);
   return result;
+}
+
+/**
+ * Private openings for an exact selected object. A knowledge record retains
+ * its original v1 content encoding. Asset and definition bindings open to the
+ * versioned byte descriptor, never a parsed or reserialized approximation.
+ */
+const releaseOpeningSchema = strictFields({ blinding: hash, value: v.unknown() });
+const releaseObjectOpeningsSchema = v.variant('kind', [
+  strictFields({ kind: v.literal('knowledge'), revision: releaseOpeningSchema, content: releaseOpeningSchema }),
+  strictFields({ kind: v.literal('artifact'), object: releaseOpeningSchema }),
+]);
+export type KnowledgeReleaseObjectOpenings = v.InferOutput<typeof releaseObjectOpeningsSchema>;
+export type VerifiedReleasedObject = VerifiedKnowledgeReleaseBytes & { selectionId: string };
+
+/**
+ * Verify the exact selected raw bytes and return the coordinator's byte pins.
+ * The caller MUST separately authenticate the manifest, original acceptance,
+ * object ownership and current recipient rights and enforce aggregate limits.
+ * Descriptor validity never authorizes release, use or execution.
+ */
+export async function verifyReleasedObjectBytes(
+  input: unknown, selectionId: string, openings: unknown, inputBytes: Uint8Array, now: string,
+): Promise<VerifiedReleasedObject> {
+  const release = decodeKnowledgeReleaseSelection(input);
+  const instant = BigInt(v.parse(u64, now));
+  if (instant < BigInt(release.issuedAt) || instant >= BigInt(release.expiresAt)) throw new Error('release_outside_window');
+  const item = release.selection.find(value => value.selectionId === selectionId);
+  if (!item) throw new Error('release_not_selected');
+  const bytes = snapshotReleaseBytes(inputBytes);
+  const selected = v.parse(releaseObjectOpeningsSchema, JSON.parse(canonical(openings, 2 * MAX_KNOWLEDGE_OPENING_BYTES + 256)));
+  let descriptor;
+  if (item.kind === 'knowledge') {
+    if (selected.kind !== 'knowledge') throw new Error('release_object_opening_kind');
+    const envelope = await verifyReleasedKnowledge(release, selectionId, selected.revision, now);
+    const value = await verifyKnowledgeBinding(item.content, item.content.context, selected.content);
+    const media = envelope.record.content.mediaType;
+    if (media === 'text/plain') {
+      if (typeof value !== 'string') throw new Error('release_object_encoding_unsupported');
+      descriptor = await describeReleaseBytes(media, utf8(value));
+    } else if (media === 'application/json') {
+      descriptor = await describeReleaseBytes(media, utf8(canonicalJson(value)));
+    } else {
+      descriptor = decodeReleaseBytesDescriptor(value);
+      if (descriptor.mediaType !== media) throw new Error('release_object_media_mismatch');
+    }
+  } else {
+    if (selected.kind !== 'artifact') throw new Error('release_object_opening_kind');
+    const binding = item.kind === 'asset' ? item.object : item.definition;
+    const value = await verifyKnowledgeBinding(binding, binding.context, selected.object);
+    descriptor = decodeReleaseBytesDescriptor(value);
+    if (item.kind !== 'asset' && descriptor.mediaType !== 'application/json') throw new Error('release_object_media_mismatch');
+  }
+  return { selectionId, ...await verifyReleaseBytes(descriptor, bytes) };
 }
