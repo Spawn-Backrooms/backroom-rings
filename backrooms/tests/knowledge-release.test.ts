@@ -6,8 +6,9 @@ import {
   encodeKnowledgeReleaseSelection, decodeKnowledgeReceivingReview, verifyKnowledgeReceivingReview,
   verifyKnowledgeCorrectionNotice, decodeKnowledgeCorrectionNotice, verifyReleasedKnowledge,
   KNOWLEDGE_RELEASE_VERSION, KNOWLEDGE_RELEASE_EXCLUSIONS,
+  describeReleaseBytes, verifyReleasedObjectBytes,
 } from '../client/knowledge.js';
-import type { KnowledgeEnvelope, KnowledgeReleaseSelection, KnowledgeBindingContext } from '../client/knowledge.js';
+import type { KnowledgeEnvelope, KnowledgeReleaseSelection, KnowledgeBindingContext, KnowledgeOpening } from '../client/knowledge.js';
 
 const source = JSON.parse(await readFile(new URL('./fixtures/knowledge-v1.vectors.json', import.meta.url), 'utf8')).baseEnvelope as KnowledgeEnvelope;
 interface Change { path: (string | number)[]; value?: unknown; valueFrom?: 'workflowOnly' | 'first' | 'alias' }
@@ -131,4 +132,49 @@ test('correction targets exact released revision and preserves historic release 
   assert.throws(() => decodeKnowledgeCorrectionNotice({ ...notice, kind: 'superseded', replacement: item.revision }), /correction_nonforward_replacement/);
   await assert.rejects(verifyKnowledgeCorrectionNotice({ ...notice, affected: { ...item.revision, recordId: 'other' } }, release, ref.opening), /correction_not_selected/);
   assert.throws(() => decodeKnowledgeCorrectionNotice({ ...notice, descendants: ['other-private-child'] }));
+});
+
+test('selected accepted content opens to exact original bytes, not merely an accepted revision', async () => {
+  const { release, opening } = await fixture();
+  const vector = JSON.parse(await readFile(new URL('./fixtures/knowledge-v1.vectors.json', import.meta.url), 'utf8')).bindings.find((x: {id: string}) => x.id === 'content-001');
+  const content = vector.opening as KnowledgeOpening;
+  const bytes = new TextEncoder().encode('yes');
+  const result = await verifyReleasedObjectBytes(release,'a-record',{kind:'knowledge',revision:opening,content},bytes,now);
+  assert.deepEqual(result.bytes,bytes);
+  assert.equal(result.sizeBytes,3);
+  assert.equal(result.selectionId,'a-record');
+  await assert.rejects(verifyReleasedObjectBytes(release,'a-record',{kind:'knowledge',revision:opening,content},new TextEncoder().encode('no'),now),/release_object_bytes_mismatch/);
+  await assert.rejects(verifyReleasedObjectBytes(release,'a-record',{kind:'knowledge',revision:opening,content:{...content,value:'no'}},bytes,now),/knowledge_binding_mismatch/);
+  await assert.rejects(verifyReleasedObjectBytes(release,'a-record',{kind:'artifact',object:content},bytes,now),/release_object_opening_kind/);
+});
+test('workflow descriptor commits exact fractional JSON bytes, not a parsed approximation', async () => {
+  const { release } = await fixture();
+  const bytes = new TextEncoder().encode('{"crop":0.125,"steps":["review"]}');
+  const descriptor = await describeReleaseBytes('application/json',bytes);
+  const artifact = await createKnowledgeBinding({purpose:'artifact',id:'workflow-v3'},descriptor);
+  const item = release.selection[1]!;
+  if (item.kind !== 'workflow') throw Error('fixture');
+  item.definition = artifact.binding;
+  const result = await verifyReleasedObjectBytes(release,'b-workflow',{kind:'artifact',object:artifact.opening},bytes,now);
+  assert.equal(result.sha256,descriptor.sha256);
+  assert.deepEqual(result.bytes,bytes);
+  await assert.rejects(verifyReleasedObjectBytes(release,'b-workflow',{kind:'artifact',object:artifact.opening},new TextEncoder().encode('{"crop":0.126,"steps":["review"]}'),now),/release_object_bytes_mismatch/);
+  await assert.rejects(verifyReleasedObjectBytes(release,'b-workflow',{kind:'artifact',object:artifact.opening},bytes,release.expiresAt),/release_outside_window/);
+  const other = await createKnowledgeBinding({purpose:'artifact',id:'wrong'},descriptor);
+  await assert.rejects(verifyReleasedObjectBytes(release,'b-workflow',{kind:'artifact',object:other.opening},bytes,now),/knowledge_binding_mismatch/);
+});
+test('binary asset descriptor retains exact original bytes and rejects unselected assets', async () => {
+  const { release } = await fixture();
+  const bytes = new Uint8Array([0,255,128,13,10]);
+  const object = await createKnowledgeBinding({purpose:'artifact',id:'asset'},await describeReleaseBytes('application/octet-stream',bytes));
+  const original = release.selection[0]!;
+  const asset = {kind:'asset' as const,selectionId:'c-asset',dependencies:[],ownerId:original.ownerId,rightsDecision:original.rightsDecision,license:null,attribution:original.attribution,object:object.binding};
+  await assert.rejects(verifyReleasedObjectBytes(release,'c-asset',{kind:'artifact',object:object.opening},bytes,now),/release_not_selected/);
+  release.selection.push(asset);
+  const result = await verifyReleasedObjectBytes(release,'c-asset',{kind:'artifact',object:object.opening},bytes,now);
+  assert.deepEqual(result.bytes,bytes);
+  const workflow = release.selection[1]!;
+  if (workflow.kind !== 'workflow') throw Error('fixture');
+  workflow.definition = object.binding;
+  await assert.rejects(verifyReleasedObjectBytes(release,'b-workflow',{kind:'artifact',object:object.opening},bytes,now),/release_object_media_mismatch/);
 });
