@@ -1,0 +1,201 @@
+{
+  "description": "Synthetic release cases applied to the K01 base envelope with an exact fresh revision binding. No production rights are represented.",
+  "valid": [
+    {
+      "id": "accepted-knowledge",
+      "changes": []
+    },
+    {
+      "id": "team-template-only",
+      "changes": [
+        {
+          "path": [
+            "forkMode"
+          ],
+          "value": "team_workflow"
+        },
+        {
+          "path": [
+            "selection"
+          ],
+          "valueFrom": "workflowOnly"
+        }
+      ]
+    }
+  ],
+  "invalid": [
+    {
+      "id": "activation",
+      "changes": [
+        {
+          "path": [
+            "childState"
+          ],
+          "value": "active"
+        }
+      ]
+    },
+    {
+      "id": "payer-authority",
+      "changes": [
+        {
+          "path": [
+            "payer"
+          ],
+          "value": "parent"
+        }
+      ]
+    },
+    {
+      "id": "credential",
+      "changes": [
+        {
+          "path": [
+            "selection",
+            0,
+            "credentials"
+          ],
+          "value": "synthetic"
+        }
+      ]
+    },
+    {
+      "id": "exclusion-removed",
+      "changes": [
+        {
+          "path": [
+            "exclusions"
+          ],
+          "value": []
+        }
+      ]
+    },
+    {
+      "id": "missing-dependency",
+      "changes": [
+        {
+          "path": [
+            "selection",
+            0,
+            "dependencies"
+          ],
+          "value": [
+            "not-selected"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cyclic-dependency",
+      "changes": [
+        {
+          "path": [
+            "selection",
+            0,
+            "dependencies"
+          ],
+          "value": [
+            "a-record"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "duplicate-selection",
+      "changes": [
+        {
+          "path": [
+            "selection",
+            1
+          ],
+          "valueFrom": "first"
+        }
+      ]
+    },
+    {
+      "id": "duplicate-revision-alias",
+      "changes": [
+        {
+          "path": [
+            "selection",
+            1
+          ],
+          "valueFrom": "alias"
+        }
+      ]
+    },
+    {
+      "id": "wrong-source-room",
+      "changes": [
+        {
+          "path": [
+            "source",
+            "roomId"
+          ],
+          "value": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      ]
+    },
+    {
+      "id": "template-carries-accepted-knowledge",
+      "changes": [
+        {
+          "path": [
+            "forkMode"
+          ],
+          "value": "team_workflow"
+        }
+      ]
+    },
+    {
+      "id": "release-window",
+      "changes": [
+        {
+          "path": [
+            "expiresAt"
+          ],
+          "value": "1795435201000"
+        }
+      ]
+    },
+    {
+      "id": "unblinded-hash",
+      "changes": [
+        {
+          "path": [
+            "selection",
+            0,
+            "revision",
+            "binding",
+            "scheme"
+          ],
+          "value": "sha256"
+        }
+      ]
+    },
+    {
+      "id": "authority-widening",
+      "changes": [
+        {
+          "path": [
+            "authority"
+          ],
+          "value": "execute"
+        }
+      ]
+    },
+    {
+      "id": "unknown-rights-field",
+      "changes": [
+        {
+          "path": [
+            "selection",
+            0,
+            "toString"
+          ],
+          "value": "not a field"
+        }
+      ]
+    }
+  ]
+}
