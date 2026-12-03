@@ -45,3 +45,7 @@ On Linux x86-64 with Node v24.22.3, five fresh receiver processes reopened a per
 node --import tsx tests/measure-knowledge-recovery.ts 0
 node --import tsx tests/measure-knowledge-recovery.ts 1048576
 ```
+
+## Operator-run exchange
+
+Two authorized operators can exchange the fixed synthetic preference, acknowledge its original release, rotate receiver custody and verify the linked correction using separate local commands. The operator guide includes a replayable, explicitly local rehearsal and specifies the independent authorization and evidence needed for an externally administered run. [Two-operator qualification](../../backrooms/examples/operator-delivery/README.md)
