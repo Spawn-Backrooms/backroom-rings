@@ -155,3 +155,7 @@ python3 backrooms/tests/release-dual-reference.py ../spawn ../dilithium-release-
 ```
 
 The Rings sender uses fresh Node keys and the Core framing. A second implementation reconstructs the signed message. OpenSSL verifies Ed25519 and the C reference verifies ML-DSA-65, including reversed decisions for a changed selection and a changed epoch.
+
+## Delivering signed selections privately
+
+The opt-in single-recipient delivery adapter encrypts the signed manifest, every selected object's verified bytes and its private opening. Its independent receiver checks an authenticated commitment to the exact ciphertext, destination key and delivery operation. [Hybrid wire, interoperability and measurements](knowledge-hybrid-delivery.md) · [Durable reference-host admission](knowledge-delivery-journal.md)

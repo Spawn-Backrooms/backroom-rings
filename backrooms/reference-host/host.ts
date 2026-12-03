@@ -4,6 +4,7 @@ import type { CreateRoomInput, DiagnosticSink, EpisodeBinding, LearningOutcome, 
 import { LearningCoordinator } from '../client/learning.js';
 import { RingsClient } from '../client/rings-client.js';
 import { residentIds } from '../flue/seeds.js';
+import { KnowledgeDeliveryJournal } from './knowledge-delivery.js';
 import { ReferenceAuthority } from './authority.js';
 import { EncryptedSqliteRecords, loadDevelopmentKey, protectedDirectory } from './records.js';
 import { FlueResidents } from './residents.js';
@@ -38,6 +39,11 @@ export class ReferenceHost {
       records.close();
       throw error;
     }
+  }
+
+  /** Access the local delivery journal with this host's private storage and trusted clock. */
+  knowledgeDeliveries(now?: () => string): KnowledgeDeliveryJournal {
+    return new KnowledgeDeliveryJournal(this.records, now);
   }
 
   async ensureRoom(): Promise<RecoveredRoom> {
