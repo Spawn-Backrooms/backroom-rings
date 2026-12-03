@@ -8,3 +8,4 @@ export * from './deployment.js';
 export * from './rings-client.js';
 export * from './gateway.js';
 export * from './knowledge.js';
+export * from './knowledge-release-attestation.js';
