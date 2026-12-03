@@ -204,17 +204,30 @@ export class KnowledgeDeliveryJournal {
     return packet;
   }
 
-  /** Receive into the private store; the historical receipt contains only identifiers and digests. */
-  async receive(input: KnowledgeDeliveryRequest, incoming: KnowledgeDeliveryPacket, options: OpenOptions): Promise<KnowledgeDeliveryReceipt> {
-    const request = structuredClone(input), packet = structuredClone(incoming);
+  private async authorizedOpening(request: KnowledgeDeliveryRequest, packet: KnowledgeDeliveryPacket, options: OpenOptions) {
     const { scope } = request;
     const gate = await this.gate(request);
-    const key = await operationKey('recipient', scope.operationId);
     const opened = await openKnowledgeDelivery({ ...options, packet, scope, now: this.now() });
     const attestationSha256 = await attestationDigest(opened.attested);
     await this.predecessor('recipient', scope, attestationSha256);
     const objects = opened.objects.map(({ selectionId, sha256 }) => ({ selectionId, sha256 }));
     exactObjects(request.uses, objects);
+    if (!this.records.isCurrent(gate.key, gate.version) || !gate.permits(opened.release.expiresAt)) denied();
+    return { gate, opened, attestationSha256, objects };
+  }
+
+  /** Check a proposed correction under current local consent, before retiring its predecessor or retaining a receipt. */
+  async inspectRelease(input: KnowledgeDeliveryRequest, incoming: KnowledgeDeliveryPacket, options: OpenOptions): Promise<KnowledgeReleaseSelection> {
+    const result = await this.authorizedOpening(structuredClone(input), structuredClone(incoming), options);
+    return result.opened.release;
+  }
+
+  /** Receive into the private store; the historical receipt contains only identifiers and digests. */
+  async receive(input: KnowledgeDeliveryRequest, incoming: KnowledgeDeliveryPacket, options: OpenOptions): Promise<KnowledgeDeliveryReceipt> {
+    const request = structuredClone(input), packet = structuredClone(incoming);
+    const { scope } = request;
+    const key = await operationKey('recipient', scope.operationId);
+    const { gate, opened, attestationSha256, objects } = await this.authorizedOpening(request, packet, options);
     const receipt = { scope, attestationSha256, packetSha256: await digest(packet), ciphertextSha256: opened.ciphertextSha256,
       authorizationVersion: gate.version, authorizedUsesSha256: await digest(request.uses),
       expiresAt: opened.release.expiresAt, objects };

@@ -1,7 +1,7 @@
 import { Decrypter, Encrypter, identityToRecipient } from 'age-encryption';
 import { assertDigest, assertIdentifier, assertU64, base64, canonicalJson, digestBytes, utf8 } from './codec.js';
 import {
-  verifyReleasedObjectBytes, type KnowledgeReleaseObjectOpenings, type KnowledgeReleaseSelection,
+  decodeKnowledgeEnvelope, verifyReleasedObjectBytes, type KnowledgeRevisionReference, type KnowledgeReleaseObjectOpenings, type KnowledgeReleaseSelection,
   type VerifiedReleasedObject,
 } from './knowledge.js';
 import {
@@ -139,7 +139,12 @@ export async function sealKnowledgeDelivery(input: Verification & {
 }
 
 /** Admission still requires the receiver to fence its local consent, epochs and correction state at commit. */
-export async function openKnowledgeDelivery(input: Verification & { packet: KnowledgeDeliveryPacket; identity: string }) {
+export async function openKnowledgeDelivery(input: Verification & {
+  packet: KnowledgeDeliveryPacket; identity: string;
+  /** Optional host pin for the full blinded predecessor of one selected knowledge record. */
+  expectedKnowledgePredecessor?: { selectionId: string; previousRevision: KnowledgeRevisionReference | null };
+}) {
+  const expected = structuredClone(input.expectedKnowledgePredecessor);
   const scope = validateScope(input.scope);
   const { verifyDualRelease, identity, now } = input;
   const trustedKeys = structuredClone(input.trustedKeys);
@@ -160,5 +165,11 @@ export async function openKnowledgeDelivery(input: Verification & { packet: Know
   const bundle = JSON.parse(text) as Bundle;
   if (canonicalJson(bundle) !== text || !hasFields(bundle, ['canonicalRelease', 'evidence', 'objects'])) return reject('invalid_bundle');
   const checked = await checkBundle(bundle, { scope, trustedKeys, verifyDualRelease, now });
+  if (expected !== undefined) {
+    const item = bundle.objects.find(object => object.selectionId === expected.selectionId);
+    if (item?.openings.kind !== 'knowledge' ||
+        canonicalJson(decodeKnowledgeEnvelope(item.openings.revision.value).record.previousRevision) !==
+          canonicalJson(expected.previousRevision)) return reject('unexpected_knowledge_predecessor');
+  }
   return { scope, ...checked, ciphertextSha256 };
 }
