@@ -17,6 +17,7 @@
   "dependencies": {
     "@earendil-works/pi-ai": "1.1.0",
     "@flue/runtime": "2.3.0",
+    "age-encryption": "0.3.1",
     "valibot": "1.1.0"
   },
   "devDependencies": {
@@ -25,6 +26,7 @@
     "typescript": "7.0.2"
   },
   "exports": {
+    "./delivery": "./dist/client/knowledge-release-delivery.js",
     "./client": "./dist/client/index.js",
     "./flue": "./dist/flue/index.js",
     "./reference-host": "./dist/reference-host/index.js",

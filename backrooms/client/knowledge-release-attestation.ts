@@ -68,16 +68,21 @@ export async function attestKnowledgeReleaseSelection(
 ): Promise<AttestedKnowledgeRelease> {
   const canonicalRelease = encodeKnowledgeReleaseSelection(manifest);
   const release = decodeCanonicalKnowledgeReleaseSelection(canonicalRelease);
+  return { canonicalRelease, evidence: await signKnowledgeReleasePayload(knowledgeReleaseSigningBytes(release), enrolledKeys, signer) };
+}
+
+/** Sign an already domain-separated Rings release or delivery statement with both enrolled keys. */
+export async function signKnowledgeReleasePayload(
+  payload: Uint8Array, enrolledKeys: KnowledgeReleaseKeyBinding, signer: KnowledgeReleaseSigner,
+): Promise<KnowledgeReleaseDualEvidence> {
   const binding = { ...enrolledKeys };
-  const bytes = signer.dualReleaseSigningBytes(knowledgeReleaseSigningBytes(release), binding);
+  const bytes = signer.dualReleaseSigningBytes(payload, binding);
   const [ed25519, mlDsa65] = await Promise.all([
     signer.signEd25519(Uint8Array.from(bytes), binding.ed25519KeyId),
     signer.signMlDsa65(Uint8Array.from(bytes), binding.mlDsa65KeyId),
   ]);
   if (ed25519.byteLength !== 64 || mlDsa65.byteLength !== 3309) throw new Error('release_invalid_signature_length');
-  return { canonicalRelease, evidence: {
-    profile: KNOWLEDGE_RELEASE_DUAL_PROFILE, binding, ed25519: Uint8Array.from(ed25519), mlDsa65: Uint8Array.from(mlDsa65),
-  } };
+  return { profile: KNOWLEDGE_RELEASE_DUAL_PROFILE, binding, ed25519: Uint8Array.from(ed25519), mlDsa65: Uint8Array.from(mlDsa65) };
 }
 
 /**

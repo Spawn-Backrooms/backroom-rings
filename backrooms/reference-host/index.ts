@@ -4,3 +4,4 @@ export * from './messages.js';
 export * from './records.js';
 export * from './residents.js';
 export * from './host.js';
+export * from './knowledge-delivery.js';

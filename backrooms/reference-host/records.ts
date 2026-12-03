@@ -58,6 +58,32 @@ export class EncryptedSqliteRecords implements PrivateRecordStore {
     return result.changes === 1;
   }
 
+  /** Commit an immutable record only while its independently updated authority is current. */
+  async createWhileCurrent<T>(key: string, value: T, authorityKey: string, version: number, checkDeadline: () => boolean): Promise<boolean> {
+    this.context(authorityKey);
+    assertInteger(version, 0);
+    const envelope = JSON.stringify(await encryptRecord(value, this.context(key), this.key));
+    // Acquire the writer lock before evaluating the clock; busy_timeout may have elapsed while waiting.
+    this.database.exec('BEGIN IMMEDIATE');
+    try {
+      const inserted = checkDeadline() && this.database.prepare(
+        'INSERT OR IGNORE INTO private_records (record_key, version, envelope) SELECT ?, 0, ? FROM private_records WHERE record_key = ? AND version = ?',
+      ).run(key, envelope, authorityKey, version).changes === 1;
+      this.database.exec('COMMIT');
+      return inserted;
+    } catch (error) {
+      this.database.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  /** Synchronous final read fence following asynchronous private-record and crypto operations. */
+  isCurrent(key: string, version: number): boolean {
+    this.context(key);
+    assertInteger(version, 0);
+    return !!this.database.prepare('SELECT 1 FROM private_records WHERE record_key = ? AND version = ?').get(key, version);
+  }
+
   async replace<T>(key: string, expectedVersion: number, value: T): Promise<boolean> {
     assertInteger(expectedVersion, 0);
     const envelope = await encryptRecord(value, this.context(key), this.key);
