@@ -33,6 +33,22 @@ export interface KnowledgeDeliveryReceipt {
   objects: { selectionId: string; sha256: string }[];
 }
 
+export interface RetrievedKnowledgePreference {
+  source: KnowledgeReleaseSelection['source'];
+  recipient: KnowledgeReleaseSelection['recipient'];
+  operationId: string;
+  releaseId: string;
+  selectionId: string;
+  purpose: 'retrieve';
+  mediaType: 'text/plain';
+  manifestSha256: string;
+  /** Blinded reference to the complete authenticated revision. */
+  revisionBindingDigest: string;
+  /** SHA-256 of the exact UTF-8 text bytes. */
+  objectSha256: string;
+  text: string;
+}
+
 interface Original {
   receipt: KnowledgeDeliveryReceipt;
   packet: KnowledgeDeliveryPacket;
@@ -238,16 +254,38 @@ export class KnowledgeDeliveryJournal {
     return original.value.receipt;
   }
 
-  /** Deliver verified selected bytes to this authenticated caller under a newly resolved read decision. */
-  async use(input: KnowledgeDeliveryRequest, options: OpenOptions): Promise<VerifiedReleasedObject[]> {
+  private async useCurrent<T>(input: KnowledgeDeliveryRequest, options: OpenOptions,
+    project: (opened: Awaited<ReturnType<typeof openKnowledgeDelivery>>) => T): Promise<T> {
     const request = structuredClone(input);
     const gate = await this.gate(request);
     const row = await this.records.read<Original>(await operationKey('recipient', request.scope.operationId));
     if (!row || canonicalJson(request.scope) !== canonicalJson(row.value.receipt.scope)) denied();
     const opened = await openKnowledgeDelivery({ ...options, packet: row.value.packet, scope: request.scope, now: this.now() });
     exactObjects(request.uses, opened.objects);
-    if (!this.records.isCurrent(gate.key, gate.version) || !gate.permits(opened.release.expiresAt)) denied();
-    return opened.objects;
+    const result = project(opened);
+    if (!this.records.isCurrent(gate.key, gate.version) || !gate.permits(opened.validUntil)) denied();
+    return result;
+  }
+
+  /** Deliver verified selected bytes to this authenticated caller under a newly resolved read decision. */
+  use(input: KnowledgeDeliveryRequest, options: OpenOptions): Promise<VerifiedReleasedObject[]> {
+    return this.useCurrent(input, options, opened => opened.objects);
+  }
+
+  /** Read one authenticated preference as recipient context. The receiving owner decides local acceptance separately. */
+  async readPreference(input: KnowledgeDeliveryRequest, selectionId: string, options: OpenOptions): Promise<RetrievedKnowledgePreference> {
+    if (input.scope.purpose !== 'retrieve' || !input.uses.some(use => use.selectionId === selectionId)) denied();
+    return this.useCurrent<RetrievedKnowledgePreference>(input, { ...options, expectedPreferenceSelectionId: selectionId }, opened => {
+      const selection = opened.release.selection.find(item => item.selectionId === selectionId);
+      const object = opened.objects.find(item => item.selectionId === selectionId);
+      if (selection?.kind !== 'knowledge' || object?.mediaType !== 'text/plain') return denied();
+      return {
+        source: opened.release.source, recipient: opened.release.recipient, operationId: opened.scope.operationId,
+        releaseId: opened.release.releaseId, selectionId, purpose: 'retrieve', mediaType: 'text/plain',
+        manifestSha256: opened.scope.manifestSha256, revisionBindingDigest: selection.revision.binding.digest,
+        objectSha256: object.sha256, text: new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(object.bytes),
+      };
+    });
   }
 
   /** Host-local audit access. Never returns ciphertext, openings, or selected bytes. */
