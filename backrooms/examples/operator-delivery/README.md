@@ -95,7 +95,7 @@ The contact cards and plans intentionally disclose operator labels, installation
 
 ## Replay the local rehearsal
 
-The included files came from separate local processes and separate protected directories on one machine, under one test controller. Their signed operator labels explicitly identify a rehearsal. They do not establish independently administered installations. Replay from `backrooms/` using the same reviewed code and these recorded pins.
+The included files came from separate local processes and separate protected directories on one machine, under one test controller. Their signed operator labels explicitly identify a rehearsal. They do not establish independently administered installations. The plan fingerprint includes the exact qualification code and compiled journal. To replay this historical transcript, use the Rings merge `d86d84f6c1861f5d74068d035cc3e84f0e5798be` and the Core version above. Build that Rings checkout with `npm ci && npm run build`, then run the following from its `backrooms/` directory. Fresh runs on updated builds produce their own plan fingerprints.
 
 
 ```sh

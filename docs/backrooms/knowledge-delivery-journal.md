@@ -13,6 +13,14 @@ A source and receiver each open their own `ReferenceHost` and obtain a host-loca
 
 Operation IDs are unique across the entire host for each side (source or recipient). Reusing an ID from a different release is a conflict. The reference journal supports one current authorization for the exact selection of a manifest per host. A grant revocation affecting several manifests must be applied to every affected authorization by its native control plane. A failed authority-version update requires the host to resolve current policy again. A receipt proves that the host checked the supplied authority observation. It cannot establish that an operator signing an enrollment has permission in another system.
 
+## Read a transferred work preference
+
+A receiving host can call `journal.readPreference(request, selectionId, options)` on a retained operation. The host resolves the authenticated actor, installation, local grant and complete set of permitted records exactly as it does for `use`. The selected manifest and current grant must both permit `retrieve`. The private, authenticated knowledge envelope must identify the selected record as a `preference` with `text/plain` content. The journal rechecks its authorization version, release expiry, private record expiry and retention deadline, and correction state before returning the result.
+
+The result carries the exact decoded UTF-8 text, source and recipient, release, operation and selection identifiers, and three lowercase SHA-256 values. `manifestSha256` pins the canonical signed release, `revisionBindingDigest` identifies the blinded reference to the complete knowledge revision, and `objectSha256` pins the exact text bytes. Leading U+FEFF, line endings and trailing whitespace are preserved. Callers can render the text as attributed recipient context after independent local review and acceptance. The source review and transfer acknowledgment establish provenance. A replacement requires its own current grant and local decision.
+
+The public operator rehearsal used `evaluate`. Its historical receipts do not grant retrieval. The preference-read tests generate new Ed25519 and ML-DSA-65 keys, independently encrypt each release to its recipient using hybrid age, then exercise actual `retrieve` grants and stale-read refusal.
+
 ## Qualification
 
 From `backrooms/`, use the pinned package lock and a Core checkout containing the dual release verifier in `protocol/spawn-backend/src/backroom-privacy/knowledge-release-verify.ts`.

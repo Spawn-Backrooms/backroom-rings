@@ -143,8 +143,12 @@ export async function openKnowledgeDelivery(input: Verification & {
   packet: KnowledgeDeliveryPacket; identity: string;
   /** Optional host pin for the full blinded predecessor of one selected knowledge record. */
   expectedKnowledgePredecessor?: { selectionId: string; previousRevision: KnowledgeRevisionReference | null };
+  /** Authenticate this selection as a text preference under an explicit retrieve release. */
+  expectedPreferenceSelectionId?: string;
 }) {
   const expected = structuredClone(input.expectedKnowledgePredecessor);
+  const preferenceId = input.expectedPreferenceSelectionId;
+  if (preferenceId !== undefined) assertIdentifier(preferenceId);
   const scope = validateScope(input.scope);
   const { verifyDualRelease, identity, now } = input;
   const trustedKeys = structuredClone(input.trustedKeys);
@@ -171,5 +175,16 @@ export async function openKnowledgeDelivery(input: Verification & {
         canonicalJson(decodeKnowledgeEnvelope(item.openings.revision.value).record.previousRevision) !==
           canonicalJson(expected.previousRevision)) return reject('unexpected_knowledge_predecessor');
   }
-  return { scope, ...checked, ciphertextSha256 };
+  let validUntil = checked.release.expiresAt;
+  if (preferenceId !== undefined) {
+    const object = bundle.objects.find(item => item.selectionId === preferenceId);
+    if (checked.release.purpose !== 'retrieve' || object?.openings.kind !== 'knowledge') return reject('preference_refused');
+    // checkBundle verified the complete private revision and its byte-exact content opening.
+    const { record, rights } = decodeKnowledgeEnvelope(object.openings.revision.value);
+    for (const cutoff of [rights.expiresAt, rights.retainUntil]) {
+      if (cutoff !== null && BigInt(cutoff) < BigInt(validUntil)) validUntil = cutoff;
+    }
+    if (record.kind !== 'preference' || record.content.mediaType !== 'text/plain') return reject('preference_refused');
+  }
+  return { scope, ...checked, ciphertextSha256, validUntil };
 }
